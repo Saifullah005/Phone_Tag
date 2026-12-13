@@ -6,8 +6,10 @@ t = int(time.time())
 SLOTSEC = 300
 timeSlot = (t // SLOTSEC)
 
-secret = "Secret_text"
-secret_bytes = secret.encode()
+with open("secrets.txt") as f:
+    text = f.read().strip()
+
+secret_bytes = text.encode()
 
 def make_id(slot ,secret_bytes) -> str:
     slot_bytes = str(slot).encode()
@@ -25,9 +27,7 @@ def find_slot(ID , secret_bytes , slotNumber , window) -> str:
             break
     return s
 
-with open("secrets.txt") as f:
-    text = f.read().strip()
-print(text)
+
 
 if __name__ == "__main__":
 
@@ -38,6 +38,7 @@ if __name__ == "__main__":
     id_10_ago = make_id(current - 10, secret_bytes)
     id_future = make_id(current + 1, secret_bytes)
 
+    print("Current ID: ",id_now)
     print("TEST 1 (ID from now)")
     print("expected:", current)
     print("got:     ", find_slot(id_now, secret_bytes, current, 5))
