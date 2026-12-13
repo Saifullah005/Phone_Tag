@@ -25,6 +25,10 @@ def find_slot(ID , secret_bytes , slotNumber , window) -> str:
             break
     return s
 
+with open("secrets.txt") as f:
+    text = f.read().strip()
+print(text)
+
 if __name__ == "__main__":
 
     current = timeSlot
