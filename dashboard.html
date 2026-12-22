@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Phone_Tag">
+<meta name="theme-color" content="#09090b">
+<title>Phone_Tag</title>
+<style>
+  /* Everything is inline: no CDN, works without internet. --z = current zone colour. */
+  :root { --bg:#09090b; --card:#18181b; --line:#2b2b30; --text:#f4f4f5; --dim:#a1a1aa;
+          --green:#34d399; --blue:#38bdf8; --amber:#fbbf24; --red:#fb7185; --z:#71717a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+         padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 24px); }
+  main { max-width:480px; margin:0 auto; display:grid; gap:12px; }
+  header, .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  h1 { font-size:19px; }
+  h2 { font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.08em; margin-bottom:8px; }
+  .pill { font-size:12px; padding:4px 10px; border-radius:99px; border:1px solid var(--line); background:var(--card); color:var(--dim); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:22px; padding:16px; min-width:0; }
+  #banner { display:none; background:#3b2a07; border:1px solid #92610a; color:#fde68a; border-radius:14px; padding:10px 14px; font-size:13px; }
+
+  .radar { position:relative; height:220px; display:grid; place-items:center; overflow:hidden; }
+  .ring { position:absolute; width:110px; height:110px; border-radius:50%; border:2px solid var(--z); opacity:0; }
+  .live .ring { animation:wave 2.4s ease-out infinite; }
+  .ring:nth-child(2) { animation-delay:.8s !important; }
+  .ring:nth-child(3) { animation-delay:1.6s !important; }
+  @keyframes wave { from { transform:scale(.8); opacity:.8; } to { transform:scale(2); opacity:0; } }
+  .core { position:relative; width:150px; height:150px; border-radius:50%; background:var(--bg); border:3px solid var(--z);
+          display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:8px; }
+  #zone { font-size:21px; font-weight:700; color:var(--z); text-transform:capitalize; line-height:1.15; }
+  #dbm { color:var(--dim); font-size:13px; margin-top:4px; }
+  #badge { display:block; width:max-content; margin:4px auto 0; font-size:13px; font-weight:600; padding:5px 14px;
+           border-radius:99px; border:1px solid var(--line); color:var(--dim); }
+  .live #badge { color:var(--green); border-color:var(--green); background:#34d3991a; }
+
+  .meter { height:14px; border-radius:99px; background:var(--bg); overflow:hidden; }
+  #fill { height:100%; width:0; background:var(--z); border-radius:99px; transition:width .6s; }
+  .scale { display:flex; justify-content:space-between; color:var(--dim); font-size:11px; margin-top:4px; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; }
+  .stats .card { padding:12px 4px; }
+  .stats b { display:block; font-size:20px; }
+  .stats span { color:var(--dim); font-size:11px; }
+  svg { width:100%; height:auto; display:block; }
+  svg text { fill:var(--dim); font-size:10px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td { padding:6px 0; border-top:1px solid var(--line); }
+  td:nth-child(2) { text-align:center; color:var(--dim); }
+  td:last-child { text-align:right; }
+  footer { color:var(--dim); font-size:12px; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Phone_Tag</h1>
+    <span class="pill" id="conn">Connecting…</span>
+  </header>
+  <div id="banner"></div>
+
+  <section class="card" id="hero">
+    <div class="radar">
+      <div class="ring"></div><div class="ring"></div><div class="ring"></div>
+      <div class="core"><div id="zone">Waiting</div><div id="dbm"></div></div>
+    </div>
+    <span id="badge">No verified signal</span>
+  </section>
+
+  <section class="card">
+    <div class="row"><h2>Signal strength</h2></div>
+    <div class="meter"><div id="fill"></div></div>
+    <div class="scale"><span>weak</span><span>strong</span></div>
+  </section>
+
+  <section class="stats">
+    <div class="card"><b id="newest">–</b><span>newest dBm</span></div>
+    <div class="card"><b id="smooth">–</b><span>smoothed dBm</span></div>
+    <div class="card"><b id="seen">–</b><span>last seen</span></div>
+  </section>
+
+  <section class="card">
+    <h2>RSSI, last 60 seconds</h2>
+    <svg id="chart" viewBox="0 0 320 160" role="img" aria-label="RSSI over time"></svg>
+  </section>
+
+  <section class="card">
+    <h2>Recent verified sightings</h2>
+    <table id="list"></table>
+  </section>
+
+  <footer>IDs are verified on the owner's laptop.<br>This page never receives the secret.</footer>
+</main>
+
+<script>
+'use strict';
+// Demo mode: open this file directly, or add ?demo=1 to the address.
+const DEMO = location.protocol === 'file:' || new URLSearchParams(location.search).has('demo');
+const $ = id => document.getElementById(id);
+const COLORS = { 'very near':'--green', 'near':'--blue', 'far':'--amber', 'not in range':'--red' };
+
+// Fake data for styling: 40 s in range (getting closer and farther), then 20 s gone.
+const fake = [];
+let tick = 0;
+function demoStatus() {
+  const now = Date.now() / 1000, on = (tick++ % 30) < 20;
+  if (on) fake.push({ time: now, slot: Math.floor(now / 300),
+                      rssi: Math.round(-65 + 13 * Math.sin(tick / 4) + Math.random() * 6 - 3) });
+  while (fake.length && now - fake[0].time > 60) fake.shift();
+  const fresh = fake.filter(s => now - s.time <= 10).slice(-5);
+  const avg = fresh.length ? fresh.reduce((a, s) => a + s.rssi, 0) / fresh.length : null;
+  return { in_range: avg !== null,
+           newest_rssi: avg === null ? null : fresh[fresh.length - 1].rssi,
+           smoothed_rssi: avg,
+           zone: avg === null ? 'not in range' : avg >= -58 ? 'very near' : avg >= -70 ? 'near' : 'far',
+           seconds_since_seen: fake.length ? now - fake[fake.length - 1].time : null,
+           trail: fake };
+}
+
+// SVG chart. x = seconds ago (60 → 0), y = dBm (-100 → -40). Gaps over 5 s break the line.
+function drawChart(trail) {
+  const now = trail.length ? Math.max(Date.now() / 1000, trail[trail.length - 1].time) : 0;
+  const end = window.serverNow || now;
+  const x = t => 30 + 285 * Math.max(0, 1 - (end - t) / 60);
+  const y = r => 10 + 130 * (-40 - Math.min(-40, Math.max(-100, r))) / 60;
+  let out = '';
+  for (const r of [-40, -60, -80, -100])
+    out += `<line x1="30" x2="315" y1="${y(r)}" y2="${y(r)}" stroke="#2b2b30"/><text x="0" y="${y(r) + 3}">${r}</text>`;
+  out += '<text x="30" y="156">60 s ago</text><text x="315" y="156" text-anchor="end">now</text>';
+  let path = '', last = null;
+  for (const s of trail) {
+    path += `${last === null || s.time - last > 5 ? 'M' : 'L'}${x(s.time).toFixed(1)} ${y(s.rssi).toFixed(1)} `;
+    out += `<circle cx="${x(s.time).toFixed(1)}" cy="${y(s.rssi).toFixed(1)}" r="2" fill="#38bdf8"/>`;
+    last = s.time;
+  }
+  if (path) out += `<path d="${path}" fill="none" stroke="#38bdf8" stroke-width="1.5"/>`;
+  $('chart').innerHTML = out;
+}
+
+const num = v => v === null ? '–' : Math.round(v);
+const ago = s => s === null ? '–' : s < 60 ? Math.round(s) + ' s' : Math.floor(s / 60) + ' min';
+
+function render(d) {
+  // Use the laptop's clock for the chart so a wrong iPhone clock cannot shift it.
+  const t = d.trail;
+  window.serverNow = t.length && d.seconds_since_seen !== null ? t[t.length - 1].time + d.seconds_since_seen : null;
+  document.documentElement.style.setProperty('--z', `var(${COLORS[d.zone] || '--dim'})`);
+  $('hero').classList.toggle('live', d.in_range);
+  $('zone').textContent = d.in_range ? d.zone : 'Tag not in range';
+  $('dbm').textContent = d.in_range ? `${d.smoothed_rssi.toFixed(1)} dBm` : '';
+  $('badge').textContent = d.in_range ? '✓ Genuine tag' : 'No verified signal';
+  // Map -90..-45 dBm onto 0..100 %.
+  $('fill').style.width = d.in_range ? Math.max(4, Math.min(100, (d.smoothed_rssi + 90) / 45 * 100)) + '%' : '0';
+  $('newest').textContent = num(d.newest_rssi);
+  $('smooth').textContent = num(d.smoothed_rssi);
+  $('seen').textContent = ago(d.seconds_since_seen);
+  drawChart(t);
+  // Only numbers go into this HTML.
+  $('list').innerHTML = t.slice(-6).reverse().map(s =>
+    `<tr><td>${new Date(s.time * 1000).toLocaleTimeString()}</td><td>slot ${Number(s.slot)}</td><td>${Number(s.rssi)} dBm</td></tr>`
+  ).join('') || '<tr><td>Nothing in the last 60 seconds</td></tr>';
+}
+
+// If data stops arriving, never leave an old "Genuine" reading on screen.
+function lost(message) {
+  render({ in_range:false, newest_rssi:null, smoothed_rssi:null, zone:'', seconds_since_seen:null, trail:[] });
+  $('zone').textContent = 'No data';
+  $('conn').textContent = 'Offline';
+  $('banner').textContent = message;
+  $('banner').style.display = 'block';
+}
+
+async function poll() {
+  try {
+    if (DEMO) {
+      render(demoStatus());
+      $('conn').textContent = 'Demo';
+      $('banner').textContent = 'DEMO MODE: fake data, not a real tag.';
+      $('banner').style.display = 'block';
+    } else {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 4000);
+      let res;
+      try { res = await fetch('/api/status', { cache:'no-store', signal:abort.signal }); }
+      finally { clearTimeout(timer); }
+      if (res.status === 503) lost('The relay is down. On the laptop, start Server\\server.py.');
+      else if (!res.ok) lost('The dashboard reported an error. Check its terminal.');
+      else {
+        render(await res.json());
+        $('conn').textContent = '● Live';
+        $('banner').style.display = 'none';
+      }
+    }
+  } catch (e) {
+    lost('Cannot reach the laptop. Check that dashboard.py is running and both are on the same network.');
+  }
+  setTimeout(poll, 2000);   // schedule after finishing, so requests never pile up
+}
+poll();
+</script>
+</body>
+</html>
