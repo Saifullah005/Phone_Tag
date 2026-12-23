@@ -37,5 +37,5 @@ def scanner(device , adv):
 async def main():
     async with bs(scanner):
       while True:
-        await asy.sleep(10)
+        await asy.sleep(1)
 asy.run(main())
