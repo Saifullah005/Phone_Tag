@@ -94,7 +94,7 @@ while True:
         if smoothed is not None and now - last_processed_time <= MAXAGE:
 
             if now >= next_beep_time:
-                beep.Beep(1000, 150)
+                beep.Beep(5000, 150)
 
                 interval = get_beep_interval(smoothed)
                 next_beep_time = t.time() + interval
